@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Buku Saku PPUPD</title>
+    <link rel="icon" href="logo.jpg" />
+    <!-- Memuat Tailwind CSS untuk tata letak responsif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Memuat Font Inter dari Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        /* Konfigurasi dasar & pencegahan scroll berlebih */
+        html, body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            overscroll-behavior: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Kertas A4 dengan tekstur halus dan bayangan berlapis yang realistis */
+        .a4-paper {
+            background: linear-gradient(135deg, #ffffff 0%, #fcfcfb 60%, #f7f6f2 100%);
+            box-shadow:
+                0 22px 45px -12px rgba(0, 0, 0, 0.35),
+                0 8px 18px -6px rgba(0, 0, 0, 0.18),
+                0 0 0 1px rgba(0, 0, 0, 0.06);
+            position: relative;
+            transition: box-shadow 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* Efek lipatan halus jilid buku di tepi kiri */
+        .a4-paper::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            width: 18px;
+            background: linear-gradient(
+                90deg,
+                rgba(0, 0, 0, 0.06) 0%,
+                rgba(255, 255, 255, 0.45) 35%,
+                rgba(0, 0, 0, 0.015) 75%,
+                transparent 100%
+            );
+            pointer-events: none;
+            border-top-left-radius: inherit;
+            border-bottom-left-radius: inherit;
+            z-index: 2;
+        }
+
+        /* Gambar halaman mengisi lembar A4 secara presisi */
+        .a4-paper img.page-image {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            border-radius: inherit;
+            pointer-events: none;
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+
+        /* Lintasan slider mulus menggunakan GPU acceleration */
+        .slides-track {
+            display: flex;
+            align-items: center;
+            will-change: transform;
+            transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        /* Nonaktifkan transisi sementara saat user sedang menggeser layar (drag/swipe) */
+        .slides-track.is-dragging {
+            transition: none !important;
+        }
+
+        /* Transisi skala & opasitas pada lembar halaman di kiri/kanan */
+        .slide-item {
+            transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .slide-item.is-inactive {
+            transform: scale(0.93);
+            opacity: 0.42;
+        }
+
+        .slide-item.is-active {
+            transform: scale(1);
+            opacity: 1;
+        }
+
+        /* Kustomisasi tampilan input range (slider halaman) */
+        input[type="range"].page-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        input[type="range"].page-slider::-webkit-slider-runnable-track {
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.35);
+        }
+
+        input[type="range"].page-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #f8fafc;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+            margin-top: -6px;
+            transition: transform 0.15s ease;
+        }
+
+        input[type="range"].page-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.18);
+        }
+    </style>
+</head>
+<body class="bg-neutral-900 text-neutral-100 h-screen w-screen overflow-hidden flex flex-col select-none transition-colors duration-300" id="app-body">
+
+    <!-- Header Minimalis dengan Pemilih Bagian Halaman -->
+    <header class="w-full px-4 sm:px-6 py-3 flex items-center justify-between z-20 shrink-0">
+        <div class="flex items-center gap-2.5">
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-400/90 shadow-sm"></span>
+            <h1 class="text-xs sm:text-sm font-medium tracking-wide opacity-80">Buku Saku &bull; PPUPD</h1>
+        </div>
+
+        <!-- Dropdown Lompat Cepat (Sampul, Kata Pengantar, i, ii, 1–39) & Tombol Tema -->
+        <div class="flex items-center gap-2">
+            <select id="page-selector" aria-label="Pilih halaman buku saku"
+                class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-white/10 hover:bg-white/15 border border-white/10 transition cursor-pointer focus:outline-none">
+            </select>
+
+            <button id="theme-toggle" type="button" aria-label="Ubah warna latar meja"
+                class="p-2 rounded-xl bg-white/10 hover:bg-white/15 active:scale-95 transition flex items-center justify-center text-xs font-medium gap-1.5"
+                title="Ubah latar meja">
+                <svg id="theme-icon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path>
+                </svg>
+                <span class="hidden sm:inline" id="theme-label">Latar Terang</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Area Utama Viewport Buku Saku (Touch & Mouse Drag Enabled) -->
+    <main id="viewport" class="relative flex-1 w-full overflow-hidden flex items-center justify-start cursor-grab active:cursor-grabbing">
+        <!-- Lintasan 43 Halaman A4 + Kloning Ujung untuk Transisi Melingkar -->
+        <div id="slides-track" class="slides-track h-full shrink-0"></div>
+
+        <!-- Tombol Navigasi Mengambang Kiri (Desktop & Tablet) -->
+        <button id="btn-prev-float" type="button" aria-label="Halaman sebelumnya"
+            class="hidden sm:flex absolute left-4 lg:left-8 z-20 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/10 items-center justify-center transition-all duration-200 active:scale-90">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path>
+            </svg>
+        </button>
+
+        <!-- Tombol Navigasi Mengambang Kanan (Desktop & Tablet) -->
+        <button id="btn-next-float" type="button" aria-label="Halaman berikutnya"
+            class="hidden sm:flex absolute right-4 lg:right-8 z-20 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/10 items-center justify-center transition-all duration-200 active:scale-90">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"></path>
+            </svg>
+        </button>
+    </main>
+
+    <!-- Bilah Kontrol Bawah (Slider & Indikator Label Halaman) -->
+    <footer class="w-full px-4 sm:px-8 py-3.5 sm:py-4 z-20 shrink-0 flex flex-col items-center gap-2">
+        <div class="w-full max-w-md flex items-center gap-3 sm:gap-4 bg-white/10 backdrop-blur-md border border-white/10 px-3.5 py-2 rounded-2xl shadow-lg">
+            <!-- Tombol Prev -->
+            <button id="btn-prev" type="button" aria-label="Halaman sebelumnya"
+                class="p-2 rounded-xl hover:bg-white/15 active:scale-90 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path>
+                </svg>
+            </button>
+
+            <!-- Slider Geser Cepat 1 - 43 -->
+            <input id="page-slider" type="range" min="1" max="43" value="1" aria-label="Geser cepat halaman"
+                class="page-slider flex-1">
+
+            <!-- Indikator Label Halaman Aktif & Total Lembar -->
+            <div class="flex items-center gap-1.5 text-xs sm:text-sm font-medium tabular-nums shrink-0">
+                <span id="current-page-label" class="px-2 py-0.5 rounded-lg bg-white/15 font-semibold text-center whitespace-nowrap">Sampul</span>
+                <span class="opacity-50 text-[11px]" id="sheet-counter">(1/43)</span>
+            </div>
+
+            <!-- Tombol Next -->
+            <button id="btn-next" type="button" aria-label="Halaman berikutnya"
+                class="p-2 rounded-xl hover:bg-white/15 active:scale-90 transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"></path>
+                </svg>
+            </button>
+        </div>
+    </footer>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // Daftar 43 label halaman berurutan: Sampul, Kata Pengantar, i, ii, dan 1 sampai 39
+            // Dipetakan 1-ke-1 dengan berkas gambar 1.png sampai 43.png
+            const PAGE_LABELS = [
+                'Sampul',
+                'Kata Pengantar',
+                'i',
+                'ii',
+                ...Array.from({ length: 39 }, (_, idx) => String(idx + 1))
+            ];
+
+            // Konfigurasi utama buku saku A4 (43 lembar)
+            const TOTAL_PAGES = PAGE_LABELS.length; // 43
+            const A4_RATIO = 210 / 297; // Rasio standar internasional kertas A4 (~0.70707)
+            const SLIDE_GAP_RATIO = 0.08; // Jarak antar lembar halaman
+
+            // State aplikasi
+            let currentPage = 1; // 1 = Sampul (1.png) ... 43 = Halaman 39 (43.png)
+            let trackIndex = 1;  // Indeks di dalam slides-track (0 = klon 43, 1..43 = asli, 44 = klon 1)
+            let slideWidth = 0;
+            let slideHeight = 0;
+            let slideGap = 24;
+            let isDarkTheme = true;
+            let isLoopJumping = false;
+
+            // Referensi elemen DOM
+            const appBody = document.getElementById('app-body');
+            const viewport = document.getElementById('viewport');
+            const slidesTrack = document.getElementById('slides-track');
+            const pageSlider = document.getElementById('page-slider');
+            const pageSelector = document.getElementById('page-selector');
+            const currentPageLabel = document.getElementById('current-page-label');
+            const sheetCounter = document.getElementById('sheet-counter');
+            const btnPrev = document.getElementById('btn-prev');
+            const btnNext = document.getElementById('btn-next');
+            const btnPrevFloat = document.getElementById('btn-prev-float');
+            const btnNextFloat = document.getElementById('btn-next-float');
+            const themeToggle = document.getElementById('theme-toggle');
+            const themeLabel = document.getElementById('theme-label');
+
+            /**
+             * Mengisi dropdown pemilih halaman (Sampul, Kata Pengantar, i, ii, Hal. 1 - 39)
+             */
+            function populatePageSelector() {
+                const fragment = document.createDocumentFragment();
+                PAGE_LABELS.forEach((label, index) => {
+                    const pageNum = index + 1;
+                    const option = document.createElement('option');
+                    option.value = pageNum;
+                    option.textContent = pageNum >= 5 ? `Halaman ${label}` : label;
+                    option.className = 'bg-neutral-800 text-white';
+                    fragment.appendChild(option);
+                });
+                pageSelector.appendChild(fragment);
+            }
+
+            /**
+             * Membuat elemen satu lembar halaman A4 beserta gambar berurutan (1.png - 43.png)
+             */
+            function createPageElement(pageNumber, isClone = false) {
+                const pageLabel = PAGE_LABELS[pageNumber - 1];
+                const slideWrapper = document.createElement('div');
+                slideWrapper.className = 'slide-item flex items-center justify-center shrink-0';
+                slideWrapper.dataset.page = pageNumber;
+                slideWrapper.dataset.label = pageLabel;
+                if (isClone) {
+                    slideWrapper.dataset.clone = 'true';
+                }
+
+                const paperBox = document.createElement('div');
+                paperBox.className = 'a4-paper rounded-[3px] sm:rounded-[4px] w-full h-full overflow-hidden flex items-center justify-center';
+                paperBox.setAttribute('role', 'region');
+                paperBox.setAttribute('aria-label', `${pageLabel} (Lembar ${pageNumber} dari ${TOTAL_PAGES})`);
+
+                // Halaman Sampul (pageNumber === 1) memuat <img src="1.png" alt=""> hingga halaman 43 <img src="43.png" alt="">
+                if (pageNumber === 1) {
+                    paperBox.innerHTML = '<img src="1.png" alt="">';
+                } else {
+                    paperBox.innerHTML = `<img src="${pageNumber}.png" alt="">`;
+                }
+
+                const img = paperBox.querySelector('img');
+                img.className = 'page-image';
+                img.draggable = false;
+
+                // Fallback halus bila berkas lokal X.png belum tersedia di folder saat pratinjau
+                img.onerror = function () {
+                    this.style.display = 'none';
+                    if (!paperBox.querySelector('.img-fallback')) {
+                        const fallback = document.createElement('div');
+                        fallback.className = 'img-fallback flex flex-col items-center justify-center text-center px-4 text-neutral-400 select-none pointer-events-none';
+                        fallback.innerHTML = `
+                            <span class="text-xs font-mono px-2.5 py-1 rounded-md bg-neutral-100 border border-neutral-200 text-neutral-500 mb-1.5">${pageNumber}.png</span>
+                            <span class="text-[11px] text-neutral-400">${pageLabel}</span>
+                        `;
+                        paperBox.appendChild(fallback);
+                    }
+                };
+
+                slideWrapper.appendChild(paperBox);
+                return slideWrapper;
+            }
+
+            /**
+             * Membangun 43 halaman A4 ke dalam DOM dengan kloning ujung untuk transisi melingkar
+             */
+            function initPages() {
+                const fragment = document.createDocumentFragment();
+
+                // Kloning halaman terakhir (43) di awal lintasan agar swipe kiri dari Sampul mulus
+                fragment.appendChild(createPageElement(TOTAL_PAGES, true));
+
+                // 43 halaman utama (1 = Sampul [1.png] ... 43 = Halaman 39 [43.png])
+                for (let i = 1; i <= TOTAL_PAGES; i++) {
+                    fragment.appendChild(createPageElement(i, false));
+                }
+
+                // Kloning halaman pertama (Sampul / 1.png) di akhir lintasan agar swipe kanan dari 43 mulus
+                fragment.appendChild(createPageElement(1, true));
+
+                slidesTrack.appendChild(fragment);
+            }
+
+            /**
+             * Menghitung ukuran presisi kotak kertas A4 agar muat di dalam layar apa pun
+             */
+            function calculateA4Dimensions() {
+                const rect = viewport.getBoundingClientRect();
+                const availableWidth = rect.width * 0.88;
+                const availableHeight = rect.height * 0.92;
+
+                let targetHeight = availableHeight;
+                let targetWidth = targetHeight * A4_RATIO;
+
+                if (targetWidth > availableWidth) {
+                    targetWidth = availableWidth;
+                    targetHeight = targetWidth / A4_RATIO;
+                }
+
+                slideWidth = Math.floor(targetWidth);
+                slideHeight = Math.floor(targetHeight);
+                slideGap = Math.max(16, Math.round(slideWidth * SLIDE_GAP_RATIO));
+
+                slidesTrack.style.gap = `${slideGap}px`;
+
+                const items = slidesTrack.children;
+                for (let i = 0; i < items.length; i++) {
+                    items[i].style.width = `${slideWidth}px`;
+                    items[i].style.height = `${slideHeight}px`;
+                }
+
+                updateSlidePosition(false);
+            }
+
+            /**
+             * Menyelaraskan indikator UI (slider, label halaman aktif, penghitung lembar, dropdown)
+             */
+            function syncPageUI() {
+                const activeLabel = PAGE_LABELS[currentPage - 1];
+                pageSlider.value = currentPage;
+                pageSelector.value = currentPage;
+                currentPageLabel.textContent = currentPage >= 5 ? `Hal. ${activeLabel}` : activeLabel;
+                sheetCounter.textContent = `(${currentPage}/${TOTAL_PAGES})`;
+            }
+
+            /**
+             * Menandai slide aktif & non-aktif untuk efek skala dan bayangan
+             */
+            function applySlideVisualStates() {
+                const items = slidesTrack.children;
+                for (let i = 0; i < items.length; i++) {
+                    if (i === trackIndex) {
+                        items[i].classList.remove('is-inactive');
+                        items[i].classList.add('is-active');
+                    } else {
+                        items[i].classList.remove('is-active');
+                        items[i].classList.add('is-inactive');
+                    }
+                }
+            }
+
+            /**
+             * Memindahkan lintasan slide agar halaman yang dituju berada tepat di tengah layar
+             */
+            function updateSlidePosition(animate = true, extraDragOffset = 0) {
+                if (animate) {
+                    slidesTrack.classList.remove('is-dragging');
+                } else {
+                    slidesTrack.classList.add('is-dragging');
+                }
+
+                const viewportWidth = viewport.getBoundingClientRect().width;
+                const centerOffset = (viewportWidth - slideWidth) / 2;
+                const step = slideWidth + slideGap;
+                const translateX = centerOffset - (trackIndex * step) + extraDragOffset;
+
+                slidesTrack.style.transform = `translate3d(${translateX}px, 0, 0)`;
+
+                syncPageUI();
+                applySlideVisualStates();
+            }
+
+            /**
+             * Berpindah langsung ke halaman tertentu (1 - 43)
+             */
+            function goToPage(pageNumber, animate = true) {
+                const clamped = Math.max(1, Math.min(TOTAL_PAGES, pageNumber));
+                currentPage = clamped;
+                trackIndex = clamped;
+                updateSlidePosition(animate);
+            }
+
+            /**
+             * Berpindah satu langkah maju atau mundur secara melingkar (wrap-around)
+             */
+            function stepPage(direction) {
+                if (isLoopJumping) return;
+
+                if (direction > 0) {
+                    if (currentPage === TOTAL_PAGES) {
+                        isLoopJumping = true;
+                        currentPage = 1;
+                        trackIndex = TOTAL_PAGES + 1;
+                        updateSlidePosition(true);
+                    } else {
+                        currentPage += 1;
+                        trackIndex = currentPage;
+                        updateSlidePosition(true);
+                    }
+                } else if (direction < 0) {
+                    if (currentPage === 1) {
+                        isLoopJumping = true;
+                        currentPage = TOTAL_PAGES;
+                        trackIndex = 0;
+                        updateSlidePosition(true);
+                    } else {
+                        currentPage -= 1;
+                        trackIndex = currentPage;
+                        updateSlidePosition(true);
+                    }
+                }
+            }
+
+            /**
+             * Menangani lompatan tak terlihat setelah animasi melingkar selesai
+             */
+            function handleTrackTransitionEnd(e) {
+                if (e.target !== slidesTrack || e.propertyName !== 'transform') return;
+
+                if (trackIndex === TOTAL_PAGES + 1) {
+                    trackIndex = 1;
+                    updateSlidePosition(false);
+                } else if (trackIndex === 0) {
+                    trackIndex = TOTAL_PAGES;
+                    updateSlidePosition(false);
+                }
+                isLoopJumping = false;
+            }
+
+            /**
+             * Mengubah tema latar belakang meja kerja (Gelap / Terang Netral)
+             */
+            function toggleTheme() {
+                isDarkTheme = !isDarkTheme;
+                const options = pageSelector.querySelectorAll('option');
+                if (isDarkTheme) {
+                    appBody.classList.remove('bg-stone-200', 'text-neutral-800');
+                    appBody.classList.add('bg-neutral-900', 'text-neutral-100');
+                    themeLabel.textContent = 'Latar Terang';
+                    options.forEach(opt => {
+                        opt.className = 'bg-neutral-800 text-white';
+                    });
+                } else {
+                    appBody.classList.remove('bg-neutral-900', 'text-neutral-100');
+                    appBody.classList.add('bg-stone-200', 'text-neutral-800');
+                    themeLabel.textContent = 'Latar Gelap';
+                    options.forEach(opt => {
+                        opt.className = 'bg-white text-neutral-800';
+                    });
+                }
+            }
+
+            /**
+             * Mengatur gestur sentuh (Touch Swipe) dan tarik mouse (Mouse Drag)
+             */
+            function setupSwipeGestures() {
+                let isDragging = false;
+                let startX = 0;
+                let startY = 0;
+                let currentDeltaX = 0;
+                let isHorizontalSwipe = null;
+
+                function onDragStart(clientX, clientY) {
+                    if (isLoopJumping) return;
+                    isDragging = true;
+                    startX = clientX;
+                    startY = clientY;
+                    currentDeltaX = 0;
+                    isHorizontalSwipe = null;
+                }
+
+                function onDragMove(clientX, clientY, e) {
+                    if (!isDragging) return;
+
+                    const dx = clientX - startX;
+                    const dy = clientY - startY;
+
+                    if (isHorizontalSwipe === null) {
+                        if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
+                            isHorizontalSwipe = Math.abs(dx) > Math.abs(dy);
+                        }
+                    }
+
+                    if (isHorizontalSwipe) {
+                        if (e && e.cancelable) e.preventDefault();
+                        currentDeltaX = dx;
+                        updateSlidePosition(false, currentDeltaX);
+                    }
+                }
+
+                function onDragEnd() {
+                    if (!isDragging) return;
+                    isDragging = false;
+
+                    const swipeThreshold = Math.min(75, slideWidth * 0.18);
+
+                    if (currentDeltaX < -swipeThreshold) {
+                        stepPage(1);
+                    } else if (currentDeltaX > swipeThreshold) {
+                        stepPage(-1);
+                    } else {
+                        updateSlidePosition(true, 0);
+                    }
+                    currentDeltaX = 0;
+                }
+
+                // Event Sentuh (Mobile & Tablet)
+                viewport.addEventListener('touchstart', (e) => {
+                    if (e.touches.length === 1) {
+                        onDragStart(e.touches[0].clientX, e.touches[0].clientY);
+                    }
+                }, { passive: true });
+
+                viewport.addEventListener('touchmove', (e) => {
+                    if (e.touches.length === 1) {
+                        onDragMove(e.touches[0].clientX, e.touches[0].clientY, e);
+                    }
+                }, { passive: false });
+
+                viewport.addEventListener('touchend', onDragEnd);
+                viewport.addEventListener('touchcancel', onDragEnd);
+
+                // Event Mouse Drag (Desktop)
+                viewport.addEventListener('mousedown', (e) => {
+                    if (e.target.closest('button')) return;
+                    onDragStart(e.clientX, e.clientY);
+                });
+
+                window.addEventListener('mousemove', (e) => {
+                    onDragMove(e.clientX, e.clientY, e);
+                });
+
+                window.addEventListener('mouseup', onDragEnd);
+            }
+
+            /**
+             * Menghubungkan seluruh kontrol tombol, slider, dropdown, dan keyboard
+             */
+            function bindEvents() {
+                slidesTrack.addEventListener('transitionend', handleTrackTransitionEnd);
+
+                btnPrev.addEventListener('click', () => stepPage(-1));
+                btnNext.addEventListener('click', () => stepPage(1));
+                btnPrevFloat.addEventListener('click', () => stepPage(-1));
+                btnNextFloat.addEventListener('click', () => stepPage(1));
+
+                pageSlider.addEventListener('input', (e) => {
+                    isLoopJumping = false;
+                    goToPage(parseInt(e.target.value, 10), false);
+                });
+                pageSlider.addEventListener('change', (e) => {
+                    goToPage(parseInt(e.target.value, 10), true);
+                });
+
+                pageSelector.addEventListener('change', (e) => {
+                    isLoopJumping = false;
+                    goToPage(parseInt(e.target.value, 10), true);
+                });
+
+                themeToggle.addEventListener('click', toggleTheme);
+
+                window.addEventListener('keydown', (e) => {
+                    if (document.activeElement === pageSelector) return;
+
+                    if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+                        e.preventDefault();
+                        stepPage(1);
+                    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+                        e.preventDefault();
+                        stepPage(-1);
+                    } else if (e.key === 'Home') {
+                        e.preventDefault();
+                        isLoopJumping = false;
+                        goToPage(1);
+                    } else if (e.key === 'End') {
+                        e.preventDefault();
+                        isLoopJumping = false;
+                        goToPage(TOTAL_PAGES);
+                    }
+                });
+
+                let resizeTimer;
+                window.addEventListener('resize', () => {
+                    clearTimeout(resizeTimer);
+                    resizeTimer = setTimeout(calculateA4Dimensions, 60);
+                });
+            }
+
+            // Jalankan saat halaman siap (pastikan juga berjalan jika DOM sudah selesai dimuat)
+            function startApp() {
+                populatePageSelector();
+                initPages();
+                calculateA4Dimensions();
+                bindEvents();
+                setupSwipeGestures();
+                goToPage(1);
+                // Hitung ulang dimensi setelah frame pertama agar posisi Sampul (1.png) presisi
+                requestAnimationFrame(() => {
+                    calculateA4Dimensions();
+                    goToPage(1);
+                });
+            }
+
+            if (document.readyState === 'loading') {
+                window.addEventListener('DOMContentLoaded', startApp);
+            } else {
+                startApp();
+            }
+        })();
+    </script>
+</body>
+</html>
